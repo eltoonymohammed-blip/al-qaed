@@ -136,14 +136,16 @@ function viewHome(){
   }).catch(function(){document.getElementById("ls").textContent="مش قادر أحمل الدروس. تأكد إن اشتراكك ساري."})
 }
 
-function videoHtml(u){
+function videoHtml(l){
+  if(l.bunny&&l.bunny.vid)return'<iframe class="player" src="https://iframe.mediadelivery.net/embed/'+encodeURIComponent(l.bunny.lib)+'/'+encodeURIComponent(l.bunny.vid)+'?autoplay=false&preload=true" allow="accelerometer;gyroscope;autoplay;encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe>';
+  var u=l.url;
   var m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/))([\w-]{11})/.exec(u||"");
   if(m)return'<iframe class="player" src="https://www.youtube-nocookie.com/embed/'+m[1]+'?rel=0&modestbranding=1" allow="accelerometer;encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe>';
   return'<video class="player" controls controlsList="nodownload" playsinline src="'+esc(u)+'"></video>'
 }
 function viewLesson(i){
   var l=S.lessons[i];
-  $app.innerHTML=head('<button class="btn sm sec" id="back">رجوع</button>')+'<h3>'+esc(l.title)+'</h3>'+videoHtml(l.url)+(l.notes?'<div class="card">'+esc(l.notes)+'</div>':"");
+  $app.innerHTML=head('<button class="btn sm sec" id="back">رجوع</button>')+'<h3>'+esc(l.title)+'</h3>'+videoHtml(l)+(l.notes?'<div class="card">'+esc(l.notes)+'</div>':"");
   document.getElementById("back").onclick=viewHome
 }
 
@@ -201,11 +203,29 @@ function paneLessons(){
     '<input id="lt" placeholder="عنوان الدرس"><input id="lu" placeholder="الباب / الوحدة (مثال: الباب الأول)">'+
     '<input id="lv" dir="ltr" placeholder="رابط الفيديو (YouTube غير مدرج أو رابط mp4)"><textarea id="ln" rows="2" placeholder="ملاحظات (اختياري)"></textarea>'+
     '<button class="btn" id="la">إضافة</button></div>'+
+    '<div class="card"><h3 class="gold">رفع فيديو طويل على المنصة (Bunny)</h3>'+
+    '<div class="muted">إعداد مرة واحدة: Library ID و API Key من حساب Bunny Stream. بيتحفظوا على جهازك بس.</div>'+
+    '<input id="bl" dir="ltr" placeholder="Library ID" value="'+esc(localStorage.qaedBunnyLib||"")+'"><input id="bk" dir="ltr" type="password" placeholder="API Key (Stream library)" value="'+esc(localStorage.qaedBunnyKey||"")+'">'+
+    '<input id="bt" placeholder="عنوان الدرس"><input id="bu" placeholder="الباب / الوحدة"><textarea id="bn" rows="2" placeholder="ملاحظات (اختياري)"></textarea>'+
+    '<input id="bf" type="file" accept="video/*"><div class="muted" id="bp"></div><button class="btn" id="bgo">رفع الفيديو وإضافته كدرس</button></div>'+
     ls.map(function(l,i){return'<div class="card"><div class="row"><div><b>'+esc(l.title)+'</b><div class="muted">'+esc(l.unit||"")+'</div></div><button class="btn sm red" data-d="'+i+'">حذف</button></div></div>'}).join("");
     document.getElementById("la").onclick=function(){var t=document.getElementById("lt").value.trim(),u=document.getElementById("lv").value.trim();
       if(!t||!/^https?:\/\//.test(u)){toast("اكتب العنوان ورابط صحيح");return}
       var mx=ls.reduce(function(a,l){return Math.max(a,l.order||0)},0);
       B.saveLesson({title:t,unit:document.getElementById("lu").value.trim(),url:u,notes:document.getElementById("ln").value.trim(),order:mx+1}).then(paneLessons).catch(function(e){toast("فشل: "+e.message)})};
+    document.getElementById("bgo").onclick=function(){
+      var lib=document.getElementById("bl").value.trim(),key=document.getElementById("bk").value.trim(),t=document.getElementById("bt").value.trim(),f=document.getElementById("bf").files[0],bp=document.getElementById("bp"),btn=this;
+      if(!/^\d+$/.test(lib)||!key||!t||!f){toast("اكمل Library ID و API Key والعنوان واختار فيديو");return}
+      localStorage.qaedBunnyLib=lib;localStorage.qaedBunnyKey=key;btn.disabled=true;bp.textContent="جاري تجهيز الفيديو...";
+      fetch("https://video.bunnycdn.com/library/"+lib+"/videos",{method:"POST",headers:{AccessKey:key,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({title:t})})
+      .then(function(r){if(!r.ok)throw new Error("Bunny "+r.status+" تأكد من المفتاح");return r.json()})
+      .then(function(v){return new Promise(function(ok,no){var x=new XMLHttpRequest();x.open("PUT","https://video.bunnycdn.com/library/"+lib+"/videos/"+v.guid);x.setRequestHeader("AccessKey",key);
+        x.upload.onprogress=function(e){if(e.lengthComputable)bp.textContent="جاري الرفع "+Math.round(e.loaded/e.total*100)+"% ("+Math.round(e.loaded/1048576)+" MB)  لا تقفل الصفحة"};
+        x.onload=function(){x.status>=200&&x.status<300?ok(v.guid):no(new Error("فشل الرفع "+x.status))};x.onerror=function(){no(new Error("انقطع الاتصال"))};x.send(f)})})
+      .then(function(vid){var mx=ls.reduce(function(a,l){return Math.max(a,l.order||0)},0);
+        return B.saveLesson({title:t,unit:document.getElementById("bu").value.trim(),url:"",bunny:{lib:lib,vid:vid},notes:document.getElementById("bn").value.trim(),order:mx+1})})
+      .then(function(){toast("تم الرفع. الفيديو بيتعالج في Bunny دقائق قبل ما يشتغل");paneLessons()})
+      .catch(function(e){btn.disabled=false;bp.textContent="";toast("فشل: "+e.message)})};
     [].forEach.call(p.querySelectorAll("button[data-d]"),function(b){b.onclick=function(){if(confirm("حذف الدرس؟"))B.delLesson(S.lessons[+b.dataset.d].id).then(paneLessons)}})
   })
 }
