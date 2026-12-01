@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function isAdmin() { return request.auth != null && exists(/databases/$(db)/documents/admins/$(request.auth.uid)); }
+    function me() { return get(/databases/$(db)/documents/students/$(request.auth.uid)).data; }
+    match /admins/{u} { allow read: if request.auth != null && request.auth.uid == u; }
+    match /students/{u} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == u);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (request.auth != null && request.auth.uid == u
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceId']));
+    }
+    match /lessons/{l} {
+      allow read: if isAdmin() || (request.auth != null && exists(/databases/$(db)/documents/students/$(request.auth.uid))
+        && me().active == true && me().expiresAt > request.time);
+      allow write: if isAdmin();
+    }
+  }
+}
