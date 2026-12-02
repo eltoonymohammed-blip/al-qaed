@@ -3,7 +3,11 @@ service cloud.firestore {
   match /databases/{db}/documents {
     function isAdmin() { return request.auth != null && exists(/databases/$(db)/documents/admins/$(request.auth.uid)); }
     function me() { return get(/databases/$(db)/documents/students/$(request.auth.uid)).data; }
+    function isStudent() { return request.auth != null && exists(/databases/$(db)/documents/students/$(request.auth.uid)); }
+    function activeStudent() { return isStudent() && me().active == true && me().expiresAt > request.time; }
+
     match /admins/{u} { allow read: if request.auth != null && request.auth.uid == u; }
+
     match /students/{u} {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == u);
       allow create, delete: if isAdmin();
@@ -11,9 +15,25 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceId']));
     }
     match /lessons/{l} {
-      allow read: if isAdmin() || (request.auth != null && exists(/databases/$(db)/documents/students/$(request.auth.uid))
-        && me().active == true && me().expiresAt > request.time);
+      allow read: if isAdmin() || activeStudent();
       allow write: if isAdmin();
+    }
+    match /links/{l} {
+      allow read: if isAdmin() || activeStudent();
+      allow write: if isAdmin();
+    }
+    match /results/{r} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.uid);
+      allow write: if isAdmin();
+    }
+    match /attendance/{a} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.uid);
+      allow write: if isAdmin();
+    }
+    match /homework/{h} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.uid);
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.uid && activeStudent();
+      allow update, delete: if isAdmin();
     }
   }
 }
