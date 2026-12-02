@@ -20,7 +20,7 @@ input:focus{outline:2px solid var(--g)}
 .lesson{display:flex;gap:12px;align-items:center;padding:14px;background:var(--c);border:1px solid #2a2a2a;border-radius:14px;margin:8px 0;cursor:pointer}
 .lesson .n{background:var(--g);color:#000;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
 .player{width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:12px}
-.tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}
+.tabs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
 .tabs button{flex:none;background:var(--c2);border:1px solid #333;border-radius:20px;padding:8px 14px;color:var(--t)}
 .tabs button.on{background:var(--g);color:#000;border-color:var(--g)}
 .badge{padding:2px 10px;border-radius:10px;font-size:.8em}
